@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install Lua 5.1 runtime
@@ -41,3 +41,10 @@ jobs:
               assert b"All Rights Reserved" in archive.read("SkinningRotation/LICENSE.txt")
           print("Verified nine-file SkinningRotation/ archive for Interface 16001")
           PY
+      - name: Save tested beta package
+        uses: actions/upload-artifact@v7
+        with:
+          name: SkinningRotation-1.5.0-beta
+          path: dist/SkinningRotation-1.5.0-beta.zip
+          if-no-files-found: error
+          retention-days: 7
