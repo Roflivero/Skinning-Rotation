@@ -10,7 +10,15 @@ Source repository: https://github.com/Roflivero/Skinning-Rotation
 4. Keep tokens only in the private webhook/settings flow. Never commit them or paste them in issues or chat.
 5. Keep TLS certificate verification enabled. Confirm a successful webhook delivery and CurseForge build before relying on automation.
 
-Until these settings are saved and a delivery/build succeeds, automatic publishing is **not configured or verified**.
+## Verified setup (2026-12-01)
+
+The GitHub repository webhook is active for push events with TLS certificate verification enabled. CurseForge is configured for **tagged commits only**. The first beta tag, `1.4.0-beta1`, points to commit `052669d1da50c9fee2be2bfea7cd23d5673efabd`.
+
+The real tag-push delivery returned HTTP 200 with `success: true`. CurseForge build **393274** completed and produced file **9955021**, `SkinningRotation-1.4.0-beta1.zip`, classified **Beta / WoW Forever 1.60.1**. The downloaded archive contains exactly eight intended files under `SkinningRotation/`; 80 simulated Lua 5.1 tests passed against its packaged code. It has **not** been verified in game.
+
+Packaging success and public availability are separate: each file must still pass CurseForge moderation. Check its current status before announcing availability. Active AV/PvP chat messaging lockdown still blocks live group synchronization.
+
+The packager's `license-output` setting writes CurseForge's All Rights Reserved notice into the archive. The repository retains the full authored LICENSE.txt. Never put tokens or private configuration in this repository.
 
 ## Each release
 1. Update the TOC version and CHANGELOG.md; keep runtime diagnostics consistent.
