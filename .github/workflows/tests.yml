@@ -1,0 +1,43 @@
+name: Addon regression tests
+
+on:
+  push:
+    branches: [main, codex/options-panel]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lua51:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.1 runtime
+        run: sudo apt-get update && sudo apt-get install -y liblua5.1-0
+      - name: Run simulated addon regression suite
+        env:
+          WOWAGENT_LUA51_DLL: liblua5.1.so.0
+        run: python3 -m unittest discover -s tests -p test_skinning.py -v
+      - name: Build and verify installable archive
+        run: |
+          python3 scripts/build.py
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          names = {
+              "SkinningRotation.toc", "SkinningValue.lua", "SkinningCorpses.lua",
+              "SkinningHistory.lua", "SkinningOptions.lua", "SkinningRotation.lua",
+              "README.md", "CHANGELOG.md", "LICENSE.txt",
+          }
+          with ZipFile(Path("dist/SkinningRotation-1.5.0-beta.zip")) as archive:
+              assert archive.testzip() is None
+              assert set(archive.namelist()) == {"SkinningRotation/" + name for name in names}
+              toc = archive.read("SkinningRotation/SkinningRotation.toc").decode()
+              assert "## Interface: 16001" in toc and "## Version: 1.5.0" in toc
+              assert b"All Rights Reserved" in archive.read("SkinningRotation/LICENSE.txt")
+          print("Verified nine-file SkinningRotation/ archive for Interface 16001")
+          PY

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 Beta
+- Options button and four settings tabs: General, Pricing, Rotation and Window.
+- Save/cancel drafts, complete-form validation and per-character persistence using existing saved settings.
+- Controls for sound, corpse reminders/nameplate icons/combat hiding, minimap visibility, participation, pricing/TSM expression, manual partner, profession override and window size/position.
+- Group refresh and diagnostics buttons; Sessions gains a confirmed New evening action.
+- Compact header keeps Sessions and Options accessible when the main window is resized.
+- Existing slash commands remain supported. No change to active AV/PvP chat-lockdown restrictions.
+- Simulated regression coverage; real-client testing is still needed.
+
 ## 1.4.0 Beta
 - Personal evening ledger and separate dungeon/raid visits, with skins, reference material value and unpriced units.
 - Sessions window; history survives group/rotation resets and reloads.
