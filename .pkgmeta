@@ -1,0 +1,8 @@
+package-as: SkinningRotation
+enable-nolib-creation: no
+ignore:
+  - tests
+  - scripts
+  - RELEASING.md
+manual-changelog: CHANGELOG.md
+license-output: LICENSE.txt

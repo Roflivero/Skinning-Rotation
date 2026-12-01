@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Skinning Rotation
+## Notes: Round-robin skinning, profession discovery and skinning loot valuation.
+## Author: Roflivero
+## Version: 1.4.0
+## SavedVariablesPerCharacter: SkinningRotationDB
+## OptionalDeps: TradeSkillMaster, Auctionator
+SkinningValue.lua
+SkinningCorpses.lua
+SkinningHistory.lua
+SkinningRotation.lua
+
+## X-Curse-Project-ID: 1840984
+## X-License: All Rights Reserved
