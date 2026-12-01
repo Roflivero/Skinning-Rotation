@@ -1,11 +1,11 @@
--- Skinning Rotation 1.4.0 | WoW Forever 1.60.1
+-- Skinning Rotation 1.5.0 | WoW Forever 1.60.1
 local PREFIX = "SkinRotation3"
 local SKIN = SkinningValue.SPELLS
 local db, me, realm, ready
 local skinState, grouped = -1, false
 local valuation, corpses, history
 local packetSequence = 0
-local updateProfession
+local updateProfession, showOptions
 local apiRealm, prefixStatus, lastReceive = "", "not registered", "none"
 local rxCount, acceptedCount = 0, 0
 local peers, roster = {}, {}
@@ -78,8 +78,11 @@ local function button(text,x,width)
     b:SetSize(width,23); b:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",x,10); b:SetText(text); return b
 end
 local skip, mark, reset = button("Skip",9,65),button("+1 / Other",78,110),button("Reset session",192,120)
-local historyButton=button("Sessions",9,90)
-historyButton:ClearAllPoints(); historyButton:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-35,-5)
+local historyButton=button("Sessions",9,80)
+historyButton:ClearAllPoints(); historyButton:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-113,-5)
+local optionsButton=button("Options",9,74)
+optionsButton:ClearAllPoints(); optionsButton:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-35,-5)
+optionsButton:SetScript("OnClick",function() if ready then showOptions() end end)
 local priceButton=button("Price: TSM",316,126)
 -- Resize the frame itself; text size stays readable and the roster scrolls.
 local function layout(self, width, height)
@@ -92,7 +95,7 @@ local function layout(self, width, height)
     place(mark,78,compact and 38 or 10)
     place(reset,compact and 9 or 192,10)
     place(priceButton,compact and 133 or 316,10)
-    heading:SetWidth(width-160); turn:SetWidth(width-30); sub:SetWidth(width-30); corpseNotice:SetWidth(width-26)
+    heading:SetWidth(width-220); heading:SetText(compact and "SKINNING" or "SKINNING ROTATION"); turn:SetWidth(width-30); sub:SetWidth(width-30); corpseNotice:SetWidth(width-26)
     footer:ClearAllPoints(); footer:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",13,controlsTop+25)
     footer:SetWidth(width-26); footer:SetHeight(16)
     goldFooter:ClearAllPoints(); goldFooter:SetPoint("BOTTOMLEFT",panel,"BOTTOMLEFT",13,controlsTop+8)
@@ -386,12 +389,12 @@ historyPanel:SetScript("OnDragStop",function(f) f:StopMovingOrSizing() end)
 historyPanel:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"}); historyPanel:SetBackdropColor(.04,.06,.09,.98)
 local hc=CreateFrame("Button",nil,historyPanel,"UIPanelCloseButton"); hc:SetPoint("TOPRIGHT"); hc:SetScript("OnClick",function() historyPanel:Hide() end)
 local hs=CreateFrame("ScrollFrame",nil,historyPanel,"UIPanelScrollFrameTemplate")
-hs:SetPoint("TOPLEFT",16,-35); hs:SetPoint("BOTTOMRIGHT",-35,20)
+hs:SetPoint("TOPLEFT",16,-35); hs:SetPoint("BOTTOMRIGHT",-35,54)
 local ht=CreateFrame("Frame",nil,hs); ht:SetSize(560,1); hs:SetScrollChild(ht)
 local hf=ht:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall"); hf:SetPoint("TOPLEFT"); hf:SetWidth(550); hf:SetJustifyH("LEFT")
 historyPanel:Hide()
 local function showHistory()
-    local lines={"SKINNING SESSIONS - your own skins and material value", "New evening: /sr evening new (previous runs stay saved)", ""}
+    local lines={"SKINNING SESSIONS - your own skins and material value", "Use New evening below to start fresh (previous runs stay saved)", ""}
     local function summary(r)
         local value,missing=history:Value(r,valuation)
         lines[#lines+1]=r.name.." | "..r.skins.." skins | "..cash(value)..(missing>0 and " + ? ("..missing.." unpriced)" or "")
@@ -405,6 +408,15 @@ local function showHistory()
     historyPanel:Show()
 end
 historyButton:SetScript("OnClick",showHistory)
+local eveningButton=CreateFrame("Button",nil,historyPanel,"UIPanelButtonTemplate")
+eveningButton:SetSize(150,25); eveningButton:SetPoint("BOTTOMLEFT",historyPanel,"BOTTOMLEFT",16,14)
+eveningButton:SetText("New evening")
+StaticPopupDialogs["SKINNING_ROTATION_EVENING"]={
+    text="Start a new personal evening? Previous dungeon and raid visits stay saved.",
+    button1="Start",button2="Cancel",
+    OnAccept=function() history:NewEvening(); history:Location(); showHistory() end,
+    timeout=0,whileDead=true,hideOnEscape=true}
+eveningButton:SetScript("OnClick",function() StaticPopup_Show("SKINNING_ROTATION_EVENING") end)
 local function draw()
     if not ready then return end
     local list=eligible(); local nextPlayer=list[1]
@@ -416,14 +428,14 @@ local function draw()
     local following=nextPlayer
     if list[2] and (nextPlayer.turns+1>list[2].turns or (nextPlayer.turns+1==list[2].turns and nextPlayer.key>list[2].key)) then following=list[2] end
     local status, detail, r,g,b
-    if db.paused then status,detail,r,g,b="PAUSED","/sr resume to participate",.35,.35,.39
+    if db.paused then status,detail,r,g,b="PAUSED","Resume participation in Options",.35,.35,.39
     elseif waiting then
         status=locked() and "SYNC BLOCKED" or (stale and "STALE SYNC - WAIT" or "SYNCING SESSION")
-        detail=locked() and "Use /sr manual NAME if needed"
+        detail=locked() and "Select a manual partner in Options if needed"
             or (stale and "Confirmed skinner sync is stale; wait for replies"
             or "Waiting for addon replies; unconfirmed players are hidden")
         r,g,b=.53,.36,.10
-    elseif db.mode=="manual" and #list<2 then status,detail,r,g,b="SET A PARTNER","/sr manual NAME",.53,.36,.10
+    elseif db.mode=="manual" and #list<2 then status,detail,r,g,b="SET A PARTNER","Choose a partner in Options > Rotation",.53,.36,.10
     elseif nextPlayer and nextPlayer.key==me then status,detail,r,g,b="YOUR TURN",(#list>1 and "Next: "..following.name or "Solo tracking"),.12,.43,.25
     elseif nextPlayer then status,detail,r,g,b="WAIT - "..nextPlayer.name,"Next: "..(following and following.name or "?"),.52,.17,.19
     else status,detail,r,g,b="WAITING","",.35,.35,.39 end
@@ -526,7 +538,7 @@ end
 updateProfession=function() skinState=professionStatus() end
 local function addOwn(recorded)
     if not ready or db.paused then return end
-    if db.mode=="auto" and skinState~=1 then msg("Skinning is not confirmed. Try /sr skin yes if the API is unavailable."); return end
+    if db.mode=="auto" and skinState~=1 then msg("Skinning is not confirmed. Check Options > Rotation > My Skinning profession."); return end
     
     corpses:AfterSkin()
     if not recorded then history:Skin() end
@@ -567,6 +579,51 @@ local function manual(name)
     if db.manual.partner~=k then db.manual={partner=k,partnerName=name,turns=0,skins=0,otherTurns=0,otherSkins=0} end
     db.mode="manual"; db.paused=false; send(); draw(); msg("Manual mode. Click Partner +1 after their successful skin.")
 end
+local options
+showOptions=function()
+    if not ready then return end
+    if not options then
+        options=SkinningOptions.New({
+            read=function()
+                return {corpseSound=db.corpseSound,corpseAlerts=db.corpseAlerts,
+                    corpseGlow=db.corpseGlow,hideCorpseCombat=db.hideCorpseCombat,
+                    minimapShown=not (db.minimap and db.minimap.hidden),paused=db.paused,
+                    source=valuation.db.source,tsmSource=valuation.db.tsmSource,
+                    mode=db.mode,partner=db.manual.partnerName or "",
+                    skin=db.skinOverride==nil and "auto" or (db.skinOverride and "yes" or "no"),
+                    width=math.floor(panel:GetWidth()+.5),height=math.floor(panel:GetHeight()+.5),
+                    resetPosition=false}
+            end,
+            save=function(values)
+                local v,reason=SkinningOptions.Validate(values,me,nameKey)
+                if not v then return false,reason end
+                -- Validate the complete draft before changing any saved state.
+                if v.mode=="manual" and db.manual.partner~=v.partnerKey then
+                    db.manual={partner=v.partnerKey,partnerName=v.partner,
+                        turns=0,skins=0,otherTurns=0,otherSkins=0}
+                end
+                db.mode=v.mode; db.paused=v.paused
+                if v.skin=="auto" then db.skinOverride=nil else db.skinOverride=v.skin=="yes" end
+                for _,key in ipairs({"corpseSound","corpseAlerts","corpseGlow","hideCorpseCombat"}) do db[key]=v[key] end
+                db.minimap=type(db.minimap)=="table" and db.minimap or {}
+                db.minimap.hidden=not v.minimapShown
+                if minimapButton then minimapButton:SetShown(v.minimapShown) end
+                valuation.db.source=v.source; valuation.db.tsmSource=v.tsmSource; valuation:Revalue()
+                panel:SetSize(v.width,v.height)
+                if v.resetPosition then
+                    panel:ClearAllPoints(); panel:SetPoint("CENTER",UIParent,"CENTER",300,100); db.pos=nil
+                end
+                updateProfession()
+                if db.mode=="auto" then refreshRoster() end
+                corpses:Clear(); corpses:Scan(); send(); draw()
+                msg("Settings saved."); return true
+            end,
+            sync=function() SlashCmdList.SKINNINGROTATION("sync") end,
+            diagnostics=function() SlashCmdList.SKINNINGROTATION("comm") end
+        })
+    end
+    options:Show()
+end
 skip:SetScript("OnClick",skipTurn)
 mark:SetScript("OnClick",function() if db.mode=="manual" then addOther() else addOwn() end end)
 StaticPopupDialogs["SKINNING_ROTATION_RESET"]={text="Reset Skinning Rotation counters? In auto mode this resets the group's rotation and skin-value counters too.",button1="Reset",button2="Cancel",OnAccept=resetCounts,timeout=0,whileDead=true,hideOnEscape=true}
@@ -576,6 +633,7 @@ SlashCmdList.SKINNINGROTATION=function(input)
     if not ready then return end
     local cmd,arg=input:match("^%s*(%S*)%s*(.-)%s*$"); cmd=cmd:lower()
     if cmd=="" or cmd=="show" then db.hidden=false; panel:Show()
+    elseif cmd=="options" then showOptions()
     elseif cmd=="sessions" then showHistory()
     elseif cmd=="evening" and arg=="new" then history:NewEvening(); history:Location(); showHistory()
     elseif cmd=="skinner" then
@@ -630,7 +688,7 @@ SlashCmdList.SKINNINGROTATION=function(input)
     elseif cmd=="debug" or cmd=="comm" then
         refreshRoster()
         local names={}; for k in pairs(roster) do names[#names+1]=k end; table.sort(names)
-        msg("v1.4.0; mode="..db.mode.."; paused="..tostring(not not db.paused).."; channel="..tostring(channel()).."; locked="..tostring(locked()))
+        msg("v1.5.0; mode="..db.mode.."; paused="..tostring(not not db.paused).."; channel="..tostring(channel()).."; locked="..tostring(locked()))
         msg("Client="..clientLabel.."; lockdown="..lockdownFlag.."; realmflag="..realmFlag.."; "..commNote)
         msg("Realm="..tostring(realm).."; API realm="..tostring(apiRealm).."; group="..table.concat(names,", "))
         msg("Prefix="..prefixStatus.."; last send="..sendStatus.."; RX="..rxCount.."; accepted="..acceptedCount)
@@ -638,7 +696,7 @@ SlashCmdList.SKINNINGROTATION=function(input)
         msg("Price="..valuation:SourceLabel().."; unpriced="..valuation.missing.."; loot="..(valuation.note or "none"))
         msg("Corpse detection: "..corpses.note)
     elseif cmd=="home" then panel:SetSize(460,340); panel:ClearAllPoints(); panel:SetPoint("CENTER",UIParent,"CENTER",300,100); db.pos=nil; db.hidden=false; panel:Show()
-    else msg("/sr sessions, evening new, skinner NAME, unskinner NAME, glow on/off, hidecombat on/off, show, hide, minimap show/hide, alerts on/off, sound on/off, corpse, manual NAME, auto, skip, mark, other, reset, pause, resume, sync, skin yes/no/auto, price tsm/auctionator, tsm dbmarket, value, debug, home") end
+    else msg("/sr options, sessions, evening new, skinner NAME, unskinner NAME, glow on/off, hidecombat on/off, show, hide, minimap show/hide, alerts on/off, sound on/off, corpse, manual NAME, auto, skip, mark, other, reset, pause, resume, sync, skin yes/no/auto, price tsm/auctionator, tsm dbmarket, value, debug, home") end
 end
 priceButton:SetScript("OnClick",function()
     valuation:SetSource(valuation.db.source=="tsm" and "auctionator" or "tsm"); send(); draw()

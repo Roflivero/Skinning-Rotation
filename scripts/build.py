@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("SkinningRotation.toc", "SkinningValue.lua", "SkinningCorpses.lua",
-         "SkinningHistory.lua", "SkinningRotation.lua", "README.md", "CHANGELOG.md", "LICENSE.txt")
+         "SkinningHistory.lua", "SkinningOptions.lua", "SkinningRotation.lua", "README.md", "CHANGELOG.md", "LICENSE.txt")
 
 def build():
     toc = (ROOT / "SkinningRotation.toc").read_text(encoding="utf-8")

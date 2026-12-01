@@ -2,7 +2,7 @@
 
 A WoW Forever 1.60.1 addon for taking turns skinning and tracking the reference market value of confirmed Skinning loot.
 
-**1.4.0 is a beta.** Actual party/raid, loot-readiness and interface behavior still require in-game testing.
+**1.5.0 is a beta candidate.** Actual party/raid, loot-readiness and interface behavior still require in-game testing.
 
 ## Features
 - Automatic rotation between synchronized, confirmed active skinners.
@@ -17,10 +17,22 @@ Install from [CurseForge](https://www.curseforge.com/wow/addons/skinning-rotatio
 For a manual package, place its `SkinningRotation` folder in `_forever_/Interface/AddOns/`. Preserve SavedVariables when updating. Restart the client for a first install; otherwise use `/reload`.
 All automatic participants should use the same current version.
 
+## Options window
+
+Click **Options** in the main window. Settings are saved per character when you click **Save**. **Cancel**, the close button and Escape discard the unsaved draft. Switching tabs keeps the draft.
+
+- **General:** corpse sound, reminders, visible-nameplate skin icons, combat hiding, minimap button and paused participation. Refresh the group or print diagnostics from here.
+- **Pricing:** choose TSM or Auctionator and enter a TSM expression such as `dbmarket`. The field accepts up to 64 characters without pipes or control characters; usable addon price data is still required.
+- **Rotation:** automatic group or manual two-player mode, a full partner name, and automatic Skinning detection or an explicit profession override.
+- **Window:** main-window width/height and optional position reset. Default size is 460 x 340; reset does not delete counters or history.
+
+The **Sessions** window includes a **New evening** button with confirmation; previous dungeon/raid visits remain saved. Existing slash commands remain available, including `/sr options` to reopen Options.
+
 ## Commands
 | Command | Purpose |
 | --- | --- |
 | `/sr` | Show the main window |
+| `/sr options` | Open graphical settings |
 | `/sr sessions` | Show personal evening totals and saved instance visits |
 | `/sr evening new` | Start a new evening; preserve previous instance visits |
 | `/sr sync` | Refresh group/profession status |

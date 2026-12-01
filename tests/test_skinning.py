@@ -29,7 +29,7 @@ def run_lua(scenario, before=''):
         raise RuntimeError('Lua runtime allocation failed')
     try:
         lua.luaL_openlibs(state)
-        source='\n'.join((ROOT/name).read_text(encoding='utf-8') for name in ('SkinningValue.lua','SkinningCorpses.lua','SkinningHistory.lua','SkinningRotation.lua'))
+        source='\n'.join((ROOT/name).read_text(encoding='utf-8') for name in ('SkinningValue.lua','SkinningCorpses.lua','SkinningHistory.lua','SkinningOptions.lua','SkinningRotation.lua'))
         mock=(ROOT/'tests/lua/skinning_mock.lua').read_text(encoding='utf-8')
         code=(('unpack=table.unpack\n' if modern else '')+'SOURCE=[====[\n'+source+'\n]====]\n'+mock+'\n'+scenario).encode('utf-8')
         result=loadbuffer(state,code,len(code),b'companion-test',*([None] if modern else []))
@@ -46,6 +46,126 @@ def run_lua(scenario, before=''):
 
 
 class SkinningTests(unittest.TestCase):
+
+    def test_options_button_edits_and_saves_sound_without_commands(self):
+        run_lua("""
+local a=Farm()
+local button
+for _,w in ipairs(a.widgets) do if w.text=='Options' then button=w end end
+assert(button and button.scripts.OnClick); button.scripts.OnClick()
+local frame=a.env.SkinningRotationOptionsFrame; assert(frame:IsShown())
+local c=frame.controls; c.corpseSound:SetChecked(false); c.save.scripts.OnClick()
+assert(not frame:IsShown() and a.env.SkinningRotationDB.corpseSound==false)
+local b=NewClient('Ada','Skinner',true); b:load(a.env.SkinningRotationDB)
+b:command('options'); assert(not b.env.SkinningRotationOptionsFrame.controls.corpseSound:GetChecked())
+""")
+
+    def test_options_cancel_and_close_discard_draft_on_reopen(self):
+        run_lua("""
+local a=Farm(); a:command('options')
+local f=a.env.SkinningRotationOptionsFrame; local c=f.controls
+c.corpseSound:SetChecked(false); c.width:SetText('800'); c.cancel.scripts.OnClick()
+assert(a.env.SkinningRotationDB.corpseSound and a.env.SkinningRotationFrame:GetWidth()==460)
+a:command('options'); assert(c.corpseSound:GetChecked() and c.width:GetText()=='460')
+c.corpseSound:SetChecked(false); c.close.scripts.OnClick(); a:command('options')
+assert(c.corpseSound:GetChecked())
+""")
+
+    def test_options_invalid_draft_is_atomic_and_stays_open(self):
+        run_lua("""
+local a=Farm(); a:command('options')
+local f=a.env.SkinningRotationOptionsFrame; local c=f.controls; local db=a.env.SkinningRotationDB
+c.corpseSound:SetChecked(false); c.width:SetText('1201'); c.save.scripts.OnClick()
+assert(f:IsShown() and db.corpseSound==true and a.env.SkinningRotationFrame:GetWidth()==460)
+c.width:SetText('460'); c.tsmSource:SetText('dbmarket|injected'); c.save.scripts.OnClick()
+assert(f:IsShown() and db.corpseSound==true and db.valuation.tsmSource=='dbmarket')
+c.tsmSource:SetText(string.rep('x',65)); c.save.scripts.OnClick(); assert(f:IsShown() and db.corpseSound)
+c.tsmSource:SetText('dbmarket'); c.height:SetText('240.5'); c.save.scripts.OnClick(); assert(f:IsShown() and db.corpseSound)
+""")
+
+    def test_options_price_change_revalues_history_without_erasing_materials(self):
+        run_lua("""
+local a=Farm(); SkinLoot(a,2318,2); local db=a.env.SkinningRotationDB
+local skins=db.history.evening.skins
+a:command('options'); local c=a.env.SkinningRotationOptionsFrame.controls
+c.source:SetValue('auctionator'); c.tsmSource:SetText(' dbminbuyout '); c.save.scripts.OnClick()
+assert(db.valuation.source=='auctionator' and db.valuation.tsmSource=='dbminbuyout')
+assert(Value(a)==1800 and db.history.evening.skins==skins)
+a:command('options'); c.source:SetValue('tsm'); c.save.scripts.OnClick()
+assert(Value(a)==3500 and a.lastPriceSource=='dbminbuyout')
+""")
+
+    def test_options_manual_partner_validation_and_pause_are_preserved(self):
+        run_lua("""
+local a=Farm(); a:command('options'); local f=a.env.SkinningRotationOptionsFrame
+local c=f.controls; local db=a.env.SkinningRotationDB
+c.mode:SetValue('manual'); c.partner:SetText('Ada Skinner'); c.save.scripts.OnClick()
+assert(f:IsShown() and db.mode=='auto')
+c.partner:SetText(''); c.save.scripts.OnClick(); assert(f:IsShown() and db.mode=='auto')
+c.partner:SetText('Bob Skinner'); c.paused:SetChecked(true); c.save.scripts.OnClick()
+assert(db.mode=='manual' and db.manual.partner=='bob skinner-regional' and db.paused)
+a:command('options'); c.mode:SetValue('auto'); c.paused:SetChecked(false); c.save.scripts.OnClick()
+assert(db.mode=='auto' and not db.paused)
+""")
+
+    def test_options_visual_controls_clear_icons_and_keep_other_clients_unchanged(self):
+        run_lua("""
+local a,b=Farm(); local body=Corpse(a,'nameplate1')
+local plate=a.env.CreateFrame('Frame'); a.nameplates={{namePlateUnitToken='nameplate1'}}
+a.env.C_NamePlate.GetNamePlateForUnit=function() return plate end
+local icon; local original=plate.CreateTexture
+plate.CreateTexture=function(self,...) icon=original(self,...); return icon end
+a:command('corpse'); assert(icon and icon:IsShown())
+a:command('options'); local c=a.env.SkinningRotationOptionsFrame.controls
+c.corpseAlerts:SetChecked(false); c.corpseGlow:SetChecked(false)
+c.hideCorpseCombat:SetChecked(false); c.minimapShown:SetChecked(false); c.save.scripts.OnClick()
+local db=a.env.SkinningRotationDB
+assert(not db.corpseAlerts and not db.corpseGlow and not db.hideCorpseCombat)
+assert(not icon:IsShown() and not a.env.SkinningRotationMinimapButton:IsShown())
+assert(b.env.SkinningRotationDB.corpseAlerts and b.env.SkinningRotationDB.corpseGlow)
+""")
+
+    def test_options_defaults_only_reset_main_window_and_preserve_history(self):
+        run_lua("""
+local a=Farm(); SkinLoot(a,2318,2)
+local db=a.env.SkinningRotationDB; local skins=db.history.evening.skins
+a:command('options'); local c=a.env.SkinningRotationOptionsFrame.controls
+c.width:SetText('700'); c.height:SetText('500'); c.save.scripts.OnClick()
+assert(a.env.SkinningRotationFrame:GetWidth()==700 and a.env.SkinningRotationFrame:GetHeight()==500)
+a:command('options'); c.defaults.scripts.OnClick(); c.save.scripts.OnClick()
+assert(a.env.SkinningRotationFrame:GetWidth()==460 and a.env.SkinningRotationFrame:GetHeight()==340)
+assert(db.pos==nil and db.history.evening.skins==skins and Value(a)==3500)
+""")
+
+    def test_options_skin_detection_override_and_automatic_restore(self):
+        run_lua("""
+local a=NewClient('Ada','Skinner',false); a:load()
+a:command('options'); local c=a.env.SkinningRotationOptionsFrame.controls
+c.skin:SetValue('yes'); c.save.scripts.OnClick(); assert(a.env.SkinningRotationDB.skinOverride==true)
+a:command('options'); c.skin:SetValue('no'); c.save.scripts.OnClick(); assert(a.env.SkinningRotationDB.skinOverride==false)
+a:command('options'); c.skin:SetValue('auto'); c.save.scripts.OnClick(); assert(a.env.SkinningRotationDB.skinOverride==nil)
+""")
+
+    def test_options_do_not_bypass_active_chat_lockdown(self):
+        run_lua("""
+local a=Farm(); a.locked=true
+local before=a.sendAttempts or 0
+a:command('options'); local c=a.env.SkinningRotationOptionsFrame.controls
+c.corpseSound:SetChecked(false); c.save.scripts.OnClick()
+assert((a.sendAttempts or 0)==before and a.env.SkinningRotationDB.corpseSound==false)
+a:command('options'); c.sync.scripts.OnClick(); assert((a.sendAttempts or 0)==before)
+""")
+
+    def test_sessions_new_evening_button_keeps_previous_runs(self):
+        run_lua("""
+local a=Farm(); a.instanceType='party'; a.instanceName='Dungeon'; a.instanceID=12
+a:fire('PLAYER_ENTERING_WORLD'); SkinLoot(a,2318,1); local db=a.env.SkinningRotationDB
+local previous=db.history.runs[1]; local b
+for _,w in ipairs(a.widgets) do if w.text=='New evening' then b=w end end
+assert(b); b.scripts.OnClick()
+assert(db.history.evening.skins==0 and db.history.runs[1]==previous and previous.skins==1)
+""")
+
     def test_ready_nameplate_icon_is_removed_with_loot_or_alerts_disabled(self):
         run_lua("""
 local a=Farm(); local body=Corpse(a,'nameplate1')

@@ -49,6 +49,9 @@ function methods:RegisterEvent(k) self.events[k]=true end
 function methods:CreateFontString() return widget(self.client) end
 function methods:CreateTexture() return widget(self.client) end
 function methods:SetText(s) assert(type(s)=='string'); self.text=s end
+function methods:GetText() return self.text or "" end
+function methods:SetChecked(value) self.checked=not not value end
+function methods:GetChecked() return self.checked or false end
 function methods:GetPoint() return 'CENTER',nil,'CENTER',0,0 end
 function NewClient(first,last,skinner)
     local c={first=first,last=last,skin=skinner,widgets={},tickers={},money=100000,online=true,logs={},world={},nameplates={},sounds=0}
