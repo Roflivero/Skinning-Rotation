@@ -1,9 +1,10 @@
-# One-time publication of the explicitly approved, tested beta.
 name: Publish 1.5.0 beta1
 
 on:
   push:
     branches: [codex/publish-1.5.0-beta1]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -12,7 +13,7 @@ concurrency: publish-skinning-rotation-1-5-0-beta1
 
 jobs:
   publish:
-    if: github.repository == 'Roflivero/Skinning-Rotation'
+    if: github.repository == 'Roflivero/Skinning-Rotation' && github.event_name == 'pull_request' && github.head_ref == 'codex/publish-1.5.0-beta1' && github.event.pull_request.head.repo.full_name == 'Roflivero/Skinning-Rotation'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
