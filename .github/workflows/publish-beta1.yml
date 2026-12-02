@@ -1,0 +1,70 @@
+name: Publish 1.5.0 beta1
+
+on:
+  push:
+    branches: [codex/publish-1.5.0-beta1]
+
+permissions:
+  contents: read
+
+concurrency: publish-skinning-rotation-1-5-0-beta1
+
+jobs:
+  publish:
+    if: github.repository == 'Roflivero/Skinning-Rotation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 5e9ad9785ac1498f1b6c4c1abf031bffdc1377fa
+          persist-credentials: false
+      - name: Validate release source
+        run: |
+          test "$(git rev-parse HEAD)" = "5e9ad9785ac1498f1b6c4c1abf031bffdc1377fa"
+          grep -qx '## Version: 1.5.0' SkinningRotation.toc
+          grep -qx '## Interface: 16001' SkinningRotation.toc
+          sudo apt-get update
+          sudo apt-get install -y liblua5.1-0
+      - name: Run release regression suite
+        env:
+          WOWAGENT_LUA51_DLL: liblua5.1.so.0
+        run: python3 -m unittest discover -s tests -p test_skinning.py
+      - name: Build and verify beta archive
+        run: |
+          python3 scripts/build.py
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import hashlib
+          names = {
+              "SkinningRotation.toc", "SkinningValue.lua", "SkinningCorpses.lua",
+              "SkinningHistory.lua", "SkinningOptions.lua", "SkinningRotation.lua",
+              "README.md", "CHANGELOG.md", "LICENSE.txt"
+          }
+          path = Path("dist/SkinningRotation-1.5.0-beta.zip")
+          with ZipFile(path) as archive:
+              assert archive.testzip() is None
+              assert set(archive.namelist()) == {"SkinningRotation/" + name for name in names}
+              assert b"All Rights Reserved" in archive.read("SkinningRotation/LICENSE.txt")
+          assert hashlib.sha256(path.read_bytes()).hexdigest() == "1244f179f5ca0d05ec0fb8365b272240642e33f94dcc1a7881b5c87dcd742354"
+          print("Verified exact tested nine-file beta package.")
+          PY
+      - name: Create beta tag and prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/skinning-beta-notes.md" <<'NOTES'
+          Experimental beta for WoW Forever 1.60.1 (Interface 16001).
+
+          Adds an Options button with General, Pricing, Rotation and Window tabs, validated per-character Save/Cancel settings and a New evening button in Sessions.
+
+          All 90 simulated Lua 5.1 tests pass. This version has NOT been verified in game. Live group synchronization remains unavailable during active chat messaging lockdown, including ongoing Alterac Valley/PvP matches.
+
+          The installable ZIP contains SkinningRotation/. Preserve SavedVariables when updating. All Rights Reserved.
+
+          Support: https://github.com/Roflivero/Skinning-Rotation/issues
+          NOTES
+          gh release create 1.5.0-beta1 dist/SkinningRotation-1.5.0-beta.zip --repo Roflivero/Skinning-Rotation --target 5e9ad9785ac1498f1b6c4c1abf031bffdc1377fa --prerelease --title "Skinning Rotation 1.5.0 Beta 1" --notes-file "$RUNNER_TEMP/skinning-beta-notes.md"
