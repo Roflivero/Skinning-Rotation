@@ -2,7 +2,7 @@
 ## Title: Skinning Rotation
 ## Notes: Round-robin skinning, profession discovery and skinning loot valuation.
 ## Author: Roflivero
-## Version: 1.5.0
+## Version: 1.5.1
 ## SavedVariablesPerCharacter: SkinningRotationDB
 ## OptionalDeps: TradeSkillMaster, Auctionator
 SkinningValue.lua
@@ -13,3 +13,4 @@ SkinningRotation.lua
 
 ## X-Curse-Project-ID: 1840984
 ## X-License: All Rights Reserved
+

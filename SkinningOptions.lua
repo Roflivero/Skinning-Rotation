@@ -117,7 +117,7 @@ function SkinningOptions.New(config)
     edit("Rotation","partner","Manual partner (full character name)",-70,460):SetMaxLetters(256)
     choice("Rotation","skin","My Skinning profession (click to change)",-145,
         {{"auto","Detect automatically (recommended)"},{"yes","Override: I have Skinning"},{"no","Override: I do not have Skinning"}})
-    text(pages.Rotation,"Manual mode needs a different player. Automatic mode requires reporting addon users. Active AV/PvP chat lockdown still blocks group synchronization.",0,-219,480)
+    text(pages.Rotation,"Observed skinners without the addon are shown separately. Only reporting addon users enter automatic rotation. Active AV/PvP chat lockdown blocks sync.",0,-219,480)
     edit("Window","width","Main window width (340-1200)",0,226,0):SetMaxLetters(16)
     edit("Window","height","Main window height (240-900)",0,226,250):SetMaxLetters(16)
     check("Window","resetPosition","Reset main window position when saving",-70)
@@ -170,3 +170,4 @@ function SkinningOptions.New(config)
     frame:Hide()
     return self
 end
+

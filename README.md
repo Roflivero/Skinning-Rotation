@@ -2,13 +2,13 @@
 
 A WoW Forever 1.60.1 addon for taking turns skinning and tracking the reference market value of confirmed Skinning loot.
 
-**1.5.0 is a beta candidate.** Actual party/raid, loot-readiness and interface behavior still require in-game testing.
+**1.5.1 is a beta candidate.** Actual party/raid, loot-readiness and interface behavior still require in-game testing.
 
 ## Features
 - Automatic rotation between synchronized, confirmed active skinners.
 - Personal evening totals and separate dungeon/raid visits: skins, material value and unpriced quantities. Group rotation resets do not erase this history.
 - Optional TSM DBMarket pricing (default) or Auctionator. Values are reference prices for confirmed materials, not wallet gold or realized profit.
-- Observed group Skinning casts and manual marks reveal non-addon skinners. Their counts are explicitly incomplete and their gold value is unknown. They do not enter automatic rotation without addon reports.
+- Readable group Skinning cast starts, successful casts, cast/channel bars and manual marks reveal non-addon skinners. Target, mouseover and nameplate aliases are matched to actual group members. Only observed successful casts increment the incomplete cast count; starts, interrupted casts and polling never invent completed skins or value. These players do not enter automatic rotation without addon reports.
 - Ready-only local corpse reminders and optional skin icons on visible nameplates. Ordinary loot must be explicitly cleared; unknown/restricted readiness suppresses alerts.
 - Resizable main window, minimap button, optional audio and combat hiding.
 
@@ -53,6 +53,8 @@ The **Sessions** window includes a **New evening** button with confirmation; pre
 The Sessions button opens the personal ledger. Same-instance loading screens/reloads preserve the visit; leaving and re-entering creates another visit. Up to 200 visits are retained. The evening starts explicitly with `/sr evening new`; the addon does not infer a new evening from midnight. History starts when this version is installed and is not reconstructed from older rotation counters.
 
 ## Limitations
+
+Non-addon detection needs readable client evidence. Unknown group professions are not inferred from class, equipment or ordinary loot. Cast bars are checked twice per second for group members not already confirmed; an unavailable, out-of-range or restricted cast may still be missed. Skinning can be confirmed when a cast starts, but a completed-skin count still needs a readable success event. If someone skins nearby without appearing, use Options → General → Print diagnostics and include its Skinner discovery line in a bug report.
 **Live group synchronization is unavailable during active chat messaging lockdown, including ongoing Alterac Valley/PvP matches.** The addon respects client restrictions. Local readable events can still be counted; remote totals and turn advice may be stale.
 
 A non-addon player's full profession inventory, missed Skinning casts and loot cannot be inferred. Observed counts are partial; material value requires that player's own reports. Personal history is not a synchronized group instance report.
@@ -78,3 +80,4 @@ Corpse-marker/history ideas were inspired by [Skinner's Eye](https://www.cursefo
 Report bugs in this repository's [Issues](https://github.com/Roflivero/Skinning-Rotation/issues).
 Include the addon version and relevant diagnostics, with any private information removed.
 Copyright 2026 Roflivero. **All Rights Reserved.** See LICENSE.txt.
+

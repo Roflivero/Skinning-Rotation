@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1 Beta
+- Discover group skinners from readable cast starts and cast/channel bars, even when no remote success event is delivered.
+- Accept target, mouseover and nameplate cast events only after matching the caster to the current group roster.
+- Compare readable cast IDs or the client's localized Skinning name; unavailable and restricted data remain ignored.
+- Keep observed skinners visible when their addon reports an unknown profession. Starts and polling do not invent completed skins, material value or automatic rotation participation.
+- Options → General → Print diagnostics now includes Skinner discovery counters.
+- Regression simulations cover missing success events, aliases, localized names, channels, nonmembers and restricted API results. Real-client verification remains required.
+
 ## 1.5.0 Beta
 - Options button and four settings tabs: General, Pricing, Rotation and Window.
 - Save/cancel drafts, complete-form validation and per-character persistence using existing saved settings.
@@ -22,3 +30,4 @@
 ## 1.3.3 Beta
 - First public beta: rotation, confirmed skinners, TSM/Auctionator material values, readable corpse reminders, resize/minimap controls and manual fallback.
 - Narrow Forever client handling of the reported realm restriction flag, while honoring active lockdown and API refusals.
+

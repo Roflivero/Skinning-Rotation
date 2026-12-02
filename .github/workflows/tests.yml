@@ -33,18 +33,19 @@ jobs:
               "SkinningHistory.lua", "SkinningOptions.lua", "SkinningRotation.lua",
               "README.md", "CHANGELOG.md", "LICENSE.txt",
           }
-          with ZipFile(Path("dist/SkinningRotation-1.5.0-beta.zip")) as archive:
+          with ZipFile(Path("dist/SkinningRotation-1.5.1-beta.zip")) as archive:
               assert archive.testzip() is None
               assert set(archive.namelist()) == {"SkinningRotation/" + name for name in names}
               toc = archive.read("SkinningRotation/SkinningRotation.toc").decode()
-              assert "## Interface: 16001" in toc and "## Version: 1.5.0" in toc
+              assert "## Interface: 16001" in toc and "## Version: 1.5.1" in toc
               assert b"All Rights Reserved" in archive.read("SkinningRotation/LICENSE.txt")
           print("Verified nine-file SkinningRotation/ archive for Interface 16001")
           PY
       - name: Save tested beta package
         uses: actions/upload-artifact@v7
         with:
-          name: SkinningRotation-1.5.0-beta
-          path: dist/SkinningRotation-1.5.0-beta.zip
+          name: SkinningRotation-1.5.1-beta
+          path: dist/SkinningRotation-1.5.1-beta.zip
           if-no-files-found: error
           retention-days: 7
+
