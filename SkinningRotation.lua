@@ -1,4 +1,4 @@
--- Skinning Rotation 1.5.0 | WoW Forever 1.60.1
+-- Skinning Rotation 1.5.1 | WoW Forever 1.60.1
 local PREFIX = "SkinRotation3"
 local SKIN = SkinningValue.SPELLS
 local db, me, realm, ready
@@ -9,6 +9,7 @@ local updateProfession, showOptions
 local apiRealm, prefixStatus, lastReceive = "", "not registered", "none"
 local rxCount, acceptedCount = 0, 0
 local peers, roster = {}, {}
+local discovery = {events=0,polls=0,found=0,unreadable=0,last="none"}
 local lastCast, lastCastAt, lastSpell, sendStatus = nil, 0, nil, ""
 local prefixReady, retryAt, sendRejected = false, 0, false
 local commNote, lockdownFlag, realmFlag, clientLabel = "not checked", "not checked", "not checked", "unknown"
@@ -325,7 +326,7 @@ end
 local function refreshRoster()
     local wasGrouped=grouped
     local fresh, incomplete = {}, false
-    if me then fresh[me]={name=db.display,online=true} end
+    if me then fresh[me]={name=db.display,online=true,unit="player"} end
     local n = GetNumGroupMembers()
     local raid=IsInRaid()
     local partyCount=GetNumSubgroupMembers and GetNumSubgroupMembers() or math.max(0,n-1)
@@ -333,7 +334,7 @@ local function refreshRoster()
         local u=(raid and "raid" or "party")..i
         if UnitExists(u) then
             local key, display=unitKey(u)
-            if key then fresh[key]={name=display,online=not UnitIsConnected or UnitIsConnected(u)} else incomplete=true end
+            if key then fresh[key]={name=display,online=not UnitIsConnected or UnitIsConnected(u),unit=u} else incomplete=true end
         end
     end
     -- Keep known roster during restricted identity periods; never inspect secret names.
@@ -359,6 +360,68 @@ local function refreshRoster()
     roster=fresh
     if not inGroup and wasGrouped then corpses:Reset() end
     for k in pairs(peers) do if not roster[k] then peers[k]=nil end end
+end
+-- A remote success event is not the only evidence of a profession. Readable
+-- cast starts and cast bars can confirm Skinning even if success is not sent.
+-- Starts/polls never count completed skins, infer value or enter auto rotation.
+local function observedMember(unit)
+    if secret(unit) or type(unit)~="string" then return nil end
+    local ok,key=pcall(unitKey,unit)
+    if ok and key and key~=me and roster[key] and roster[key].online then return key end
+end
+local function confirmSkinner(key,source)
+    if not db.knownSkinners[key] then
+        db.knownSkinners[key]=true
+        discovery.found=discovery.found+1
+    end
+    discovery.last=source
+end
+local function localizedSkinning(name)
+    if type(name)~="string" or name=="" then return false end
+    local fn=C_Spell and C_Spell.GetSpellName or GetSpellInfo
+    if type(fn)~="function" then return false end
+    local ok,expected=pcall(fn,8613)
+    return ok and not secret(expected) and type(expected)=="string" and expected~="" and name==expected
+end
+local function scanCast(unit,key,fn,spellIndex,source)
+    if type(fn)~="function" then return false end
+    local result={pcall(fn,unit)}
+    if not result[1] then discovery.unreadable=discovery.unreadable+1; return false end
+    local name,id=result[2],result[spellIndex+1]
+    if secret(name) or secret(id) then discovery.unreadable=discovery.unreadable+1; return false end
+    if (type(id)=="number" and SKIN[id]) or localizedSkinning(name) then
+        confirmSkinner(key,source); return true
+    end
+    return false
+end
+local function scanSkinner(unit)
+    local key=observedMember(unit)
+    if not key then return end
+    discovery.polls=discovery.polls+1
+    return scanCast(unit,key,UnitCastingInfo,9,"cast bar")
+        or scanCast(unit,key,UnitChannelInfo,8,"channel bar")
+end
+local function scanGroupSkinners()
+    for key,member in pairs(roster) do
+        local peer=peers[key]
+        if key~=me and member.online and member.unit and not db.knownSkinners[key]
+            and not (peer and peer.skin==1) then scanSkinner(member.unit) end
+    end
+end
+local function observeSpell(event,unit,guid,id)
+    local key=observedMember(unit)
+    if not key then return end
+    discovery.events=discovery.events+1
+    if secret(id) then discovery.unreadable=discovery.unreadable+1; return end
+    if type(id)=="number" and SKIN[id] then
+        confirmSkinner(key,event)
+        if event=="UNIT_SPELLCAST_SUCCEEDED" and not secret(guid) and type(guid)=="string" then
+            history:Observe(key,guid)
+        end
+        return true
+    elseif event~="UNIT_SPELLCAST_SUCCEEDED" then
+        return scanSkinner(unit)
+    end
 end
 local function localState() return db.mode=="manual" and db.manual or db.auto end
 local function eligible()
@@ -493,8 +556,8 @@ local function draw()
             valueInfo=p.skins.." skins | Value "..cash(p.value or 0)..((p.missing or 0)>0 and " + ?" or "").." ["..(p.source or "?").."]"
             if fresh then totalGold=totalGold+(p.value or 0); reporters=reporters+1; totalMissing=totalMissing+(p.missing or 0) end
         end
-        if not p and db.knownSkinners and db.knownSkinners[k] then
-            info="Skinning confirmed/marked; addon unconfirmed"
+        if db.knownSkinners and db.knownSkinners[k] and not (p and p.skin==1) then
+            info=p and "Skinning observed/marked; addon profession unconfirmed" or "Skinning confirmed/marked; addon unconfirmed"
             valueInfo=(history.db.evening.observed[k] or 0).." observed casts (incomplete) | Value unknown"
         end
         if roster[k] and roster[k].online==false then info="offline / "..info end
@@ -688,13 +751,14 @@ SlashCmdList.SKINNINGROTATION=function(input)
     elseif cmd=="debug" or cmd=="comm" then
         refreshRoster()
         local names={}; for k in pairs(roster) do names[#names+1]=k end; table.sort(names)
-        msg("v1.5.0; mode="..db.mode.."; paused="..tostring(not not db.paused).."; channel="..tostring(channel()).."; locked="..tostring(locked()))
+        msg("v1.5.1; mode="..db.mode.."; paused="..tostring(not not db.paused).."; channel="..tostring(channel()).."; locked="..tostring(locked()))
         msg("Client="..clientLabel.."; lockdown="..lockdownFlag.."; realmflag="..realmFlag.."; "..commNote)
         msg("Realm="..tostring(realm).."; API realm="..tostring(apiRealm).."; group="..table.concat(names,", "))
         msg("Prefix="..prefixStatus.."; last send="..sendStatus.."; RX="..rxCount.."; accepted="..acceptedCount)
         msg("Last RX="..lastReceive.."; last spell="..tostring(lastSpell))
         msg("Price="..valuation:SourceLabel().."; unpriced="..valuation.missing.."; loot="..(valuation.note or "none"))
         msg("Corpse detection: "..corpses.note)
+        msg("Skinner discovery: events="..discovery.events.."; polls="..discovery.polls.."; found="..discovery.found.."; unreadable="..discovery.unreadable.."; last="..discovery.last)
     elseif cmd=="home" then panel:SetSize(460,340); panel:ClearAllPoints(); panel:SetPoint("CENTER",UIParent,"CENTER",300,100); db.pos=nil; db.hidden=false; panel:Show()
     else msg("/sr options, sessions, evening new, skinner NAME, unskinner NAME, glow on/off, hidecombat on/off, show, hide, minimap show/hide, alerts on/off, sound on/off, corpse, manual NAME, auto, skip, mark, other, reset, pause, resume, sync, skin yes/no/auto, price tsm/auctionator, tsm dbmarket, value, debug, home") end
 end
@@ -702,7 +766,7 @@ priceButton:SetScript("OnClick",function()
     valuation:SetSource(valuation.db.source=="tsm" and "auctionator" or "tsm"); send(); draw()
 end)
 local events=CreateFrame("Frame")
-for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","GROUP_ROSTER_UPDATE","CHAT_MSG_ADDON","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED","SKILL_LINES_CHANGED","UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_START","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED","LOOT_READY","LOOT_OPENED","LOOT_CLOSED","CHAT_MSG_LOOT","UPDATE_MOUSEOVER_UNIT","PLAYER_TARGET_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}) do pcall(events.RegisterEvent,events,e) end
+for _,e in ipairs({"PLAYER_LOGIN","PLAYER_ENTERING_WORLD","GROUP_ROSTER_UPDATE","CHAT_MSG_ADDON","PLAYER_REGEN_ENABLED","UNIT_SPELLCAST_SUCCEEDED","SKILL_LINES_CHANGED","UNIT_SPELLCAST_SENT","UNIT_SPELLCAST_START","UNIT_SPELLCAST_CHANNEL_START","UNIT_SPELLCAST_FAILED","UNIT_SPELLCAST_INTERRUPTED","LOOT_READY","LOOT_OPENED","LOOT_CLOSED","CHAT_MSG_LOOT","UPDATE_MOUSEOVER_UNIT","PLAYER_TARGET_CHANGED","NAME_PLATE_UNIT_ADDED","NAME_PLATE_UNIT_REMOVED","ADDON_ACTION_BLOCKED","ADDON_ACTION_FORBIDDEN"}) do pcall(events.RegisterEvent,events,e) end
 events:SetScript("OnEvent",function(_,event,...)
     if event=="PLAYER_LOGIN" then
         if SkinningRotationDB~=nil and type(SkinningRotationDB)~="table" then msg("Unknown saved settings; left unchanged."); return end
@@ -745,7 +809,7 @@ events:SetScript("OnEvent",function(_,event,...)
             if channel() and db.auto.epoch==0 then accept(GetServerTime()*1000+math.random(1,999),false) end
             send(); draw()
         end)
-        C_Timer.NewTicker(.5,function() corpses:Scan(); sendCorpse(); draw() end)
+        C_Timer.NewTicker(.5,function() scanGroupSkinners(); corpses:Scan(); sendCorpse(); draw() end)
     elseif not ready then return
     else
         if event=="ADDON_ACTION_BLOCKED" or event=="ADDON_ACTION_FORBIDDEN" then
@@ -758,25 +822,22 @@ events:SetScript("OnEvent",function(_,event,...)
         if valuation:Event(event,true,...) then send(); draw() end
         if event=="PLAYER_ENTERING_WORLD" or event=="GROUP_ROSTER_UPDATE" or event=="PLAYER_REGEN_ENABLED" then
         if event=="PLAYER_ENTERING_WORLD" then history:Location(); corpses:Reset() end
-        refreshRoster(); send(); draw()
+        refreshRoster(); scanGroupSkinners(); send(); draw()
     elseif event=="UPDATE_MOUSEOVER_UNIT" or event=="PLAYER_TARGET_CHANGED" or event=="NAME_PLATE_UNIT_ADDED" or event=="NAME_PLATE_UNIT_REMOVED" then
+        scanSkinner(event=="UPDATE_MOUSEOVER_UNIT" and "mouseover" or (event=="PLAYER_TARGET_CHANGED" and "target" or ...))
         corpses:Scan(); sendCorpse(); draw()
     elseif event=="SKILL_LINES_CHANGED" then
         updateProfession(); send(); draw()
+    elseif event=="UNIT_SPELLCAST_START" or event=="UNIT_SPELLCAST_CHANNEL_START" then
+        if observeSpell(event,...) then draw() end
     elseif event=="UNIT_SPELLCAST_SUCCEEDED" then
         local unit,guid,id=...
-        if secret(unit) or secret(id) or type(id)~="number" then return end
+        if secret(unit) then return end
         if unit~="player" then
-            if type(unit)=="string" and (unit:match("^party%d+$") or unit:match("^raid%d+$")) and SKIN[id] then
-                local key=unitKey(unit)
-                if key and key~=me and roster[key] then
-                    db.knownSkinners[key]=true
-                    if not secret(guid) and type(guid)=="string" then history:Observe(key,guid) end
-                    draw()
-                end
-            end
+            if observeSpell(event,unit,guid,id) then draw() end
             return
         end
+        if secret(id) or type(id)~="number" then return end
         lastSpell=id
         if not SKIN[id] then return end
         if secret(guid) then guid=nil end
@@ -828,4 +889,5 @@ events:SetScript("OnEvent",function(_,event,...)
         end
     end
 end)
+
 

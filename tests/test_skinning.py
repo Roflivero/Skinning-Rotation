@@ -46,6 +46,90 @@ def run_lua(scenario, before=''):
 
 
 class SkinningTests(unittest.TestCase):
+    def test_remote_start_reveals_skinner_without_inventing_completed_skins(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a:fire('UNIT_SPELLCAST_START','party2','external-start',8613)
+assert(a:text('Clara Skinner')); assert(a:text('0 observed casts (incomplete) | Value unknown'))
+assert(a.env.SkinningRotationDB.auto.skins==0)
+assert(a.env.SkinningRotationDB.history.evening.observed['clara skinner-regional']==nil)
+assert(a:text('2 skinners'))
+""")
+
+    def test_group_member_target_alias_success_is_counted_once(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a.world.target=c; a.world.mouseover=c; a.world.nameplate1=c
+for _,u in ipairs({'target','mouseover','nameplate1','party2'}) do
+    a:fire('UNIT_SPELLCAST_SUCCEEDED',u,'alias-cast',8613)
+    assert(a:text('Clara Skinner'))
+end
+assert(a:text('Clara Skinner')); assert(a:text('1 observed casts (incomplete) | Value unknown'))
+assert(a.env.SkinningRotationDB.history.evening.observed['clara skinner-regional']==1)
+""")
+
+    def test_poll_discovers_cast_when_no_remote_event_arrives(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a.env.UnitCastingInfo=function(u)
+    if u=='party2' then return 'Skinning','Skinning',1,10,20,true,'poll-cast',false,8613 end
+end
+Tick(.5); assert(a:text('Clara Skinner')); Tick(.5)
+assert(a.env.SkinningRotationDB.history.evening.observed['clara skinner-regional']==nil)
+""")
+
+    def test_poll_matches_client_localized_skinning_name_without_spell_id(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a.env.C_Spell={GetSpellName=function(id) assert(id==8613); return 'Depouillage' end}
+a.env.UnitCastingInfo=function(u) if u=='party2' then return 'Depouillage' end end
+Tick(.5); assert(a:text('Clara Skinner'))
+""")
+
+    def test_channel_start_and_channel_poll_reveal_raid_members(self):
+        run_lua("""
+local a=NewClient('Ada','Skinner',true); local b=NewClient('Bob','Skinner',true)
+local c=NewClient('Clara','Skinner',true); a.raidGroup=true; Group(a,b,c); a:load()
+a:fire('UNIT_SPELLCAST_CHANNEL_START','raid2','channel-start',8613)
+assert(a:text('Bob Skinner')); assert(not a:text('Clara Skinner'))
+a.env.UnitChannelInfo=function(u) if u=='raid3' then return 'Skinning','Skinning',1,10,20,true,false,8613 end end
+Tick(.5); assert(a:text('Clara Skinner'))
+""")
+
+    def test_secret_and_failing_cast_queries_are_ignored(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a.env.issecretvalue=function(v) return v=='restricted' or v==999 end
+a.env.UnitCastingInfo=function(u) if u=='party2' then return 'restricted',nil,nil,nil,nil,nil,nil,nil,8613 end end
+a.env.UnitChannelInfo=function() error('restricted API') end
+Tick(.5); assert(not a:text('Clara Skinner'))
+a.env.UnitCastingInfo=function(u) if u=='party2' then return 'Skinning',nil,nil,nil,nil,nil,nil,nil,999 end end
+Tick(.5); assert(not a:text('Clara Skinner'))
+a:fire('UNIT_SPELLCAST_START','restricted','cast',8613)
+a:fire('UNIT_SPELLCAST_SUCCEEDED','party2','cast',999)
+assert(not a:text('Clara Skinner'))
+""")
+
+    def test_unrelated_casts_and_nonmembers_do_not_confirm_skinning(self):
+        run_lua("""
+local a,b=Farm(); local c=NewClient('Clara','Skinner',true); Group(a,b,c); Flush()
+a.env.C_Spell={GetSpellName=function() return 'Skinning' end}
+a.env.UnitCastingInfo=function(u) if u=='party2' then return 'Mining',nil,nil,nil,nil,nil,nil,nil,2575 end end
+a.world.target=NewClient('Out','Sider',true)
+a:fire('UNIT_SPELLCAST_START','party2','not-skinning',2575)
+a:fire('UNIT_SPELLCAST_START','target','outsider',8613)
+a:fire('UNIT_SPELLCAST_SUCCEEDED','target','outsider',8613)
+Tick(.5); assert(not a:text('Clara Skinner')); assert(not a:text('Out Sider'))
+""")
+
+    def test_observed_skinner_with_unknown_addon_profession_keeps_observed_label(self):
+        run_lua("""
+local a,b,c=Farm(); c.env.GetProfessions=nil; c:command('sync'); Flush()
+a:fire('UNIT_SPELLCAST_START','party2','start',8613)
+assert(a:text('Cy Observer')); assert(a:text('0 observed casts (incomplete) | Value unknown'))
+assert(a:text('2 skinners'))
+""")
+
 
     def test_options_button_edits_and_saves_sound_without_commands(self):
         run_lua("""
@@ -254,7 +338,9 @@ Group(unpack(members)); local a,b=members[1],members[37]; a:load(); b:load(); Fl
 assert(a:text('Raider37 Skinner')); assert(b:text('Raider1 Skinner')); assert(a:text('2/2 reporting'))
 for _,packet in ipairs(BUS) do assert(packet.ch=='RAID') end
 SkinLoot(b,2318,2); Flush(); assert(a:text('Value 0g 35s 00c'))
-a:command('comm'); assert(a.logs[#a.logs-6]:find('channel=RAID',1,true))
+ a:command('comm'); local found=false
+ for _,line in ipairs(a.logs) do if line:find('channel=RAID',1,true) then found=true end end
+ assert(found)
 """)
 
     def test_instance_raid_uses_instance_chat_and_rotates_between_skinners(self):
@@ -652,4 +738,5 @@ assert(not a:text('SYNC BLOCKED'))
 
     def test_localized_partial_stack_quantities(self):
         run_lua("local a=Farm(); a.env.LOOT_ITEM_SELF_MULTIPLE='Beute: %1$s (%2$d).'; local link='|Hitem:2318|h[Leather]|h'; a.loot={{link=link,quantity=5}}; a:fire('UNIT_SPELLCAST_START','player','partial',8613); a:fire('UNIT_SPELLCAST_SUCCEEDED','player','partial',8613); a:fire('LOOT_READY'); a:fire('CHAT_MSG_LOOT','Beute: '..link..' (3).'); assert(Value(a)==5250)")
+
 
